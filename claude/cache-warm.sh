@@ -31,7 +31,7 @@ warm_until=3480
 send_timeout=120
 log="$HOME/Library/Logs/claude-cache-warm.log"
 workdir="$HOME/.cache/claude-cache-warm"
-ping_text="Keep-warm ping from the cache-warm job (dotfiles claude/cache-warm.sh): it only keeps this session's prompt cache from expiring. Take no action, call no tool and send no reply; end your turn with the single word ok."
+ping_text="Keep-warm ping from the cache-warm job (dotfiles claude/cache-warm.sh): it only keeps this session's prompt cache from expiring. Take no action, call no tool and send no reply; end your turn with exactly: Session cache warmed."
 
 note() { printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$log"; }
 
