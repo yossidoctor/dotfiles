@@ -77,3 +77,4 @@
     - ['! command -v cswap >/dev/null || [ "$(cswap config get run.shareHistory)" = true ] || cswap config set run.shareHistory true', Share conversation history across cswap run accounts (one --resume list for every account)]
     - [bash claude/cswap-auto.sh, Install/refresh the cswap auto-switch LaunchAgent]
     - [bash claude/cswap-prime-agent.sh, Install/refresh the cswap 5h-window primer LaunchAgent]
+    - [bash claude/cache-warm-agent.sh, Install/refresh the Claude session prompt-cache keep-warm LaunchAgent]

@@ -113,6 +113,8 @@ What changes that account is the `dev.yossidoctor.cswap-auto` LaunchAgent, insta
 
 `claude/cswap-prime.sh` runs at fixed slots, the first as the first daily job (§ Daily jobs) and the later ones from the `dev.yossidoctor.cswap-prime` LaunchAgent `claude/cswap-prime-agent.sh` installs: one Haiku prompt per account through `cswap run`, so every account's 5h window opens on the slot instead of at the first message of the day. Each run appends to `~/Library/Logs/cswap-prime.log`; the headers carry the mechanics.
 
+`claude/cache-warm.sh` keeps idle sessions' prompt caches from expiring, from the `dev.yossidoctor.claude-cache-warm` LaunchAgent `claude/cache-warm-agent.sh` installs: a session idle 50–58 minutes gets one ping through a Haiku `claude -p` that calls `SendMessage`, so its next real message reads the cache instead of rebuilding it. Each run with a target appends to `~/Library/Logs/claude-cache-warm.log`; the header carries the mechanics.
+
 Context pct rides `ramp_color`: muted grey below the warm threshold, red deepening to bold, and from the alarm threshold a filled white-on-red pill (a deeper foreground red stops reading as more urgent once the channels bottom out). Thresholds warm/bold/alarm: 25/40/50 by default, 45/65/80 for Sonnet. Account meters use the muted ramp at 40/70 (softer red, no bold, no pill). A muted `∘` precedes ctx% when the payload's `prompt_cache.warm` is false, so the next turn pays a rebuild. `·Low|Mid|High|XHi|Max` (muted) shows the current reasoning-effort level; unmapped values pass through raw; absent when the model doesn't support the effort parameter. `bypass` badge (red) shows only in bypass-permissions mode. Render cost, `hyperfine -N` 20 runs with two accounts: 30.4 ± 0.4 ms.
 
 ### Brew maintenance
