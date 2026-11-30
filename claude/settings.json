@@ -68,6 +68,16 @@
     "haiku"
   ],
   "hooks": {
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -r '[.title // \"Claude Code\", (.cwd | split(\"/\") | last), .message] | @tsv' | { IFS=$'\\t' read -r t s m; terminal-notifier -title \"$t\" -subtitle \"$s\" -message \"$m\" -sound default -activate com.mitchellh.ghostty; } 2>/dev/null || true"
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash",
