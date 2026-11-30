@@ -69,11 +69,14 @@ sys=""
 if [ -n "$tells_user" ]; then
   used=$(used_of "$self" "$side")
   if [ "${used:-0}" -ge "$FIRST" ] && first_time "$statedir/$key/$(mark_of "$used")"; then
-    title=$(grep '"custom-title"' "$tp" | tail -n 1 | jq -r '.customTitle // empty' 2>/dev/null)
-    title=${title:-${sid:0:8}}
-    [ -n "$agent" ] && { name=$(name_of "$self"); title="${name:-agent ${agent:0:8}} (in $title)"; }
-    sys="Context of $title at $(( used / 1000 ))k tokens. Every call now re-reads all of it; $advice"
-    terminal-notifier -title "Context $(( used / 1000 ))k" -subtitle "$title" -message "$advice" \
+    session=$(grep '"custom-title"' "$tp" | tail -n 1 | jq -r '.customTitle // empty' 2>/dev/null)
+    session=${session:-${sid:0:8}}
+    # The banner's title row names the session, the one thing the user acts
+    # on; the subtitle names what in it grew: the session itself or an agent.
+    who="this session"
+    [ -n "$agent" ] && { name=$(name_of "$self"); who="agent ${name:-${agent:0:8}}"; }
+    sys="Context of $who in $session at $(( used / 1000 ))k tokens. Every call now re-reads all of it; $advice"
+    terminal-notifier -title "$session" -subtitle "$(( used / 1000 ))k tokens · $who" -message "$advice" \
       -group "context-notice-$sid-$key" -activate com.mitchellh.ghostty >/dev/null 2>&1
   fi
 fi
