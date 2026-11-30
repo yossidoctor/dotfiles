@@ -1,0 +1,1 @@
+{"description": "Redraws the agent panel's rows", "modules": ["./register.ts"]}

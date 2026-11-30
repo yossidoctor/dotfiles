@@ -117,6 +117,18 @@ What changes that account is the `dev.yossidoctor.cswap-auto` LaunchAgent, insta
 
 Context pct rides `ramp_color`: muted grey below the warm threshold, red deepening to bold, and from the alarm threshold a filled white-on-red pill (a deeper foreground red stops reading as more urgent once the channels bottom out). Thresholds warm/bold/alarm: 25/40/50 by default, 45/65/80 for Sonnet. Account meters use the muted ramp at 40/70 (softer red, no bold, no pill). A muted `∘` precedes ctx% when the payload's `prompt_cache.warm` is false, so the next turn pays a rebuild. `·Low|Mid|High|XHi|Max` (muted) shows the current reasoning-effort level; unmapped values pass through raw; absent when the model doesn't support the effort parameter. `bypass` badge (red) shows only in bypass-permissions mode. Render cost, `hyperfine -N` 20 runs with two accounts: 30.4 ± 0.4 ms.
 
+### Agent-panel rows (`claude/mods/agent-rows/`)
+
+A Claude Code mod (a plugin whose `hooks/hooks.json` names a code module) that sets each agent-panel row's `body`, everything after the row's bullet, padding every column to its widest cell so all rows line up:
+
+```
+<name>  <live activity>                Sonnet 5.5 · High  20%  3m10s
+```
+
+Model and effort are what the agent's last request sent, else what it was spawned with. ctx% is `tokenCount / contextWindowSize` on the main line's default ramp; a row with no `contextWindowSize` shows its muted `↓tokenCount` instead. Field meanings are the `AgentRow` and `AgentInfo` types in `.claude-plugin/types/claude-code/index.d.ts`, which Claude Code writes (gitignored) when it loads the mod from `--plugin-dir`.
+
+`claude/mods/` is a directory marketplace, `dotfiles-mods`, which `settings.json` declares and enables. Install copies the plugin into `~/.claude/plugins/cache/`, so an edit to `register.ts` reaches new sessions only after `claude plugin update agent-rows@dotfiles-mods` (which updates to the latest `version`, so bump it in `.claude-plugin/plugin.json` if it reports nothing to update), or immediately in a session started with `claude --plugin-dir ~/dotfiles/claude/mods/agent-rows`.
+
 ### Brew maintenance
 
 `brew/maintenance.sh` runs `update`, `upgrade --formula`, `upgrade --cask --greedy`, `missing`, `autoremove`, `cleanup --prune=all`, `doctor`, then `npm cache verify` (the npm cache nothing else trims; a dropped entry only costs a re-download), then the drift check over the union of every Brewfile in `~/.config/homebrew/Brewfile.d/` (each layer links its own there; this repo's is `00-base`): `bundle check` for declared-but-missing, a non-forcing `bundle cleanup` for installed-but-undeclared — continues on per-step failure, collects them into end summary. `brew update` itself fails → run flagged STALE (later steps hit stale tap metadata). Cask upgrades pass `--no-quit`, so a running app is left alone and serves its old binary until quit by hand.

@@ -1,0 +1,11 @@
+{
+  "name": "dotfiles-mods",
+  "owner": { "name": "dotfiles" },
+  "plugins": [
+    {
+      "name": "agent-rows",
+      "source": "./agent-rows",
+      "description": "Agent panel rows: name, live activity, model, effort, context %, elapsed."
+    }
+  ]
+}

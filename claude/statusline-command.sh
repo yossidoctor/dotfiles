@@ -216,6 +216,11 @@ if [ -f "$usage_cache" ]; then
   # \x1f, not tab: read merges runs of a whitespace IFS, so an empty field (no email) shifts the rest left.
   while IFS=$'\x1f' read -r num email is_active fetched p5 r5 p7 r7 backoff rej; do
     [ -z "$num" ] && continue
+    # The active account's meters come from the payload's rate_limits, which every
+    # API response refreshes; the cswap cache can trail them by its poll interval.
+    if [ "$is_active" = true ] && [ -n "$live5" ] && [ -n "$live7" ]; then
+      p5=$live5 r5=$live5_reset p7=$live7 r7=$live7_reset fetched=$now
+    fi
     stale=$(( now - fetched > 900 ))
     [ "$stale" = 1 ] && [ "${backoff:-0}" -gt "$now" ] && stale=2
     [ "$stale" = 1 ] && any_stale=1
