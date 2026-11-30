@@ -1,7 +1,8 @@
 #!/bin/bash
 # Claude Code plugin updater. Refreshes every marketplace catalog, then updates
 # each installed plugin, so the plugins stay current without a manual
-# /plugin run. Runs as a job of mac/daily.sh, after the brew upgrade so it
+# /plugin run. An @builtin plugin ships inside the claude binary and moves with
+# the brew upgrade; `plugin update` answers not_found for it, so it is skipped. Runs as a job of mac/daily.sh, after the brew upgrade so it
 # uses the upgraded claude binary; its outcome line goes to $DAILY_SUMMARY.
 #
 # An update only lands on disk: sessions already open keep the old version
@@ -53,7 +54,7 @@ update_dir() {
         claude_call plugin install "$id" --json >/dev/null && UPDATED+=("$tag:$id") || FAILURES+=("$tag: install $id")
     done
 
-    for id in $(jq -er '.[].id' <<<"$list"); do
+    for id in $(jq -er '.[].id | select(endswith("@builtin") | not)' <<<"$list"); do
         echo "→ $id"
         if result=$(claude_call plugin update "$id" --json); then
             echo "  $(jq -r '.message' <<<"$result")"
