@@ -48,6 +48,7 @@
     ~/.claude/hooks/stamp-agent-description.sh: claude/hooks/stamp-agent-description.sh
     ~/.claude/hooks/bash-stdin-devnull.sh: claude/hooks/bash-stdin-devnull.sh
     ~/.claude/hooks/context-notice.sh: claude/hooks/context-notice.sh
+    ~/.claude/hooks/notify.sh: claude/hooks/notify.sh
     ~/.claude/skills: claude/skills
     # per file, so a layer can deploy its own rule beside these
     ~/.claude/rules/scripts.md: claude/rules/scripts.md

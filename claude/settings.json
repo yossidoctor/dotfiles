@@ -86,7 +86,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "in=$(cat); tp=$(printf '%s' \"$in\" | jq -r '.transcript_path // empty'); tail -n 50 \"$tp\" 2>/dev/null | jq -rs '[.[] | select(.type == \"user\" and (.message.content | type) == \"string\")] | last | .message.content // \"\"' 2>/dev/null | grep -qF '(dotfiles claude/cache-warm.sh)' && exit 0;m=$(printf '%s' \"$in\" | jq -r '.message // \"Claude needs you\"'); t=$(grep '\"custom-title\"' \"$tp\" 2>/dev/null | tail -n 1 | jq -r '.customTitle // empty'); [ -n \"$t\" ] || t=$(grep '\"ai-title\"' \"$tp\" 2>/dev/null | tail -n 1 | jq -r '.aiTitle // empty'); [ -n \"$t\" ] || t=$(printf '%s' \"$in\" | jq -r '.cwd // \"\" | split(\"/\") | last'); terminal-notifier -title \"$t\" -message \"$m\" -sound default -activate com.mitchellh.ghostty 2>/dev/null; true"
+            "command": "\"$HOME\"/.claude/hooks/notify.sh"
           }
         ]
       }
