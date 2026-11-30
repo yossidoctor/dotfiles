@@ -110,6 +110,16 @@
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME\"/.claude/hooks/context-notice.sh"
+          }
+        ]
+      }
     ]
   },
   "worktree": {
