@@ -33,9 +33,12 @@ ctx_bold_default=40
 # the usage cache is older than 15 minutes, and g_backoff when that age is cswap
 # waiting out a 429 from the usage endpoint (backoffUntil still ahead). A red
 # g_active replaces all of them while the account's last probe stays rejected.
+# g_disabled marks an account sequence.json marks "disabled": true, over any
+# stale mark, and its name is struck through.
 g_active='●'
 g_stale='◌'
 g_backoff='◔'
+g_disabled='⊘'
 
 meter_glyphs=('▁' '▂' '▃' '▄' '▅' '▆' '▇' '█')
 glyph_for_pct() {
@@ -50,6 +53,7 @@ glyph_for_pct() {
 # Prefixes a color rather than replacing it, so the attribute rides whatever
 # role follows it.
 c_italic='\033[3m'
+c_strike='\033[9m'
 
 c_err='\033[38;2;243;139;168m'
 c_identity='\033[38;2;137;180;250m'

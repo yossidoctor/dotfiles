@@ -172,8 +172,13 @@ render_row() {
     marker="${c_err}${g_active}${c_off}"
     [ "$is_active" = true ] || marker="$(fade "$c_err")${g_active}${c_off}"
   fi
+  local strike=""
+  if [ "${disabled:-0}" = 1 ]; then
+    marker="${c_muted}${g_disabled}${c_off}"; strike="$c_strike"
+  fi
   if [ -n "$email" ]; then
-    printf '%s' "${marker} ${c_italic}${label}$(printf '%-6s' "$email")${c_off}  $(join_meters)"
+    # Padded outside the name's styling, so a strikethrough covers the name alone.
+    printf '%s' "${marker} ${c_italic}${strike}${label}${email}${c_off}$(printf '%*s' $(( 6 - ${#email} )) '')  $(join_meters)"
   else
     printf '%s' "${marker} $(join_meters)"
   fi
@@ -195,7 +200,8 @@ if [ -f "$usage_cache" ]; then
                    else d end;
     def epoch(v): if (v | type) == "string" and (v | length) >= 19
                   then ((v[:19] + "Z") | fromdateiso8601? // 0) else 0 end;
-    ($session // .[1].activeAccountNumber // 0) as $active
+    (.[1] // {}) as $state
+    | ($session // $state.activeAccountNumber // 0) as $active
     | (.[0].accounts // {}) as $acc
     | ($acc | keys | map(tonumber) | sort | map(tostring))[] as $k
     | ($acc[$k] // {}) as $a
@@ -208,13 +214,14 @@ if [ -f "$usage_cache" ]; then
         (num($fh.pct; -1) | tostring), (epoch($fh.resets_at) | tostring),
         (num($sd.pct; -1) | tostring), (epoch($sd.resets_at) | tostring),
         (num($a.backoffUntil; 0) | tostring),
-        (epoch($lg.rejected.resets_at // "") | tostring) ]
+        (epoch($lg.rejected.resets_at // "") | tostring),
+        (if $state.accounts[$k].disabled == true then "1" else "0" end) ]
     | join("\u001f")' "$usage_cache" "$state_in" 2>/dev/null)
 
   # stale: 0 fresh, 1 old cache, 2 old cache because cswap is waiting out a 429
   # (no kick: cswap would skip the fetch until backoffUntil anyway).
   # \x1f, not tab: read merges runs of a whitespace IFS, so an empty field (no email) shifts the rest left.
-  while IFS=$'\x1f' read -r num email is_active fetched p5 r5 p7 r7 backoff rej; do
+  while IFS=$'\x1f' read -r num email is_active fetched p5 r5 p7 r7 backoff rej disabled; do
     [ -z "$num" ] && continue
     # The active account's meters come from the payload's rate_limits, which every
     # API response refreshes; the cswap cache can trail them by its poll interval.
