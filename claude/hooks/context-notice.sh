@@ -1,21 +1,29 @@
 #!/bin/bash
-# Stop + PostToolUse hook: tells the user, never Claude, when a main session's
-# or a subagent's context passes $FIRST tokens, and again at every further
-# $STEP, once per mark per session or agent. It only informs: whether to move
-# the work to a new session or a fresh agent is the user's call, so it blocks
-# nothing and writes nothing into the conversation.
+# Stop + PostToolUse hook: says when a main session's or a subagent's context
+# passes $FIRST tokens, and again at every further $STEP, once per mark.
 #
-# Two channels, so it is seen both in the window and away from it: a
-# systemMessage under the turn that crossed the mark, and a macOS banner
-# naming the session (terminal-notifier; a click brings Ghostty forward).
+#   the user    a systemMessage and a macOS banner for every session and agent
+#               (terminal-notifier; a click brings Ghostty forward)
+#   the owner   an agent's dispatcher, main session or agent, gets the same
+#               fact as additionalContext on its next tool call, so the one
+#               that can stop the agent and dispatch a fresh one knows
 #
-# Every call of a session re-reads its whole context, so a turn at 500k costs
-# about 2.5x one at 200k, and a context near the 1M window ends in "Prompt is
-# too long" (hit at 975k–991k). Claude Code gives hooks no context figure; the
-# transcript's last main-thread usage does: input + cache reads + cache
-# writes, the sum the statusline's context_window.used_percentage uses.
+# It only informs: it blocks nothing, and what to do is the reader's call.
+#
+# Every call re-reads the whole context, so a turn at 500k costs about 2.5x
+# one at 200k, and a context near the 1M window ends in "Prompt is too long"
+# (hit at 975k–991k). Claude Code gives hooks no context figure; a
+# transcript's last usage does: input + cache reads + cache writes, the sum
+# the statusline's context_window.used_percentage uses.
+#
+# Layout read here: a subagent's payload carries the parent session's id and
+# transcript plus its own agent_id; every agent's transcript, nested ones
+# included, sits at <session>/subagents/agent-<id>.jsonl with all-sidechain
+# entries, and its .meta.json's toolUseId is the Agent call in its owner's
+# transcript that dispatched it.
 FIRST=${CLAUDE_CONTEXT_NOTICE_TOKENS:-500000}
 STEP=100000
+OWNER_WINDOW_MIN=15  # an agent whose transcript moved this recently is live
 
 set -u
 in=$(cat)
@@ -26,39 +34,75 @@ eval "$(printf '%s' "$in" | jq -r '
   "agent=" + (.agent_id // "" | @sh)' 2>/dev/null)"
 : "${ev=}" "${sid=}" "${tp=}" "${agent=}"
 [ -n "$sid" ] && [ -f "$tp" ] || exit 0
+subdir="${tp%.jsonl}/subagents"
+statedir="$HOME/.claude/state/context-notice/$sid"
 
-# A subagent has no Stop of its own, so it is read on each of its tool calls
-# (PostToolUse); its payload carries the parent's session and transcript, and
-# its own transcript sits beside the parent's at
-# <parent>/subagents/agent-<agent_id>.jsonl, every entry a sidechain one.
-session_title=$(grep '"custom-title"' "$tp" | tail -n 1 | jq -r '.customTitle // empty' 2>/dev/null)
-session_title=${session_title:-${sid:0:8}}
+used_of() {  # $1=transcript $2=sidechain(true|false) -> context tokens
+  # grep, not jq: this runs on every tool call, once per live agent. The first
+  # match of each key is the usage object's own; its `iterations` repeat them.
+  tail -n 60 "$1" | grep '"type":"assistant"' | grep "\"isSidechain\":$2" | grep '"usage"' \
+    | grep -v '"model":"<synthetic>"' | tail -n 1 \
+    | grep -oE '"(input_tokens|cache_read_input_tokens|cache_creation_input_tokens)":[0-9]+' \
+    | awk -F: '!seen[$1]++ { s += $2 } END { print s + 0 }'
+}
+mark_of() { echo $(( FIRST + ($1 - FIRST) / STEP * STEP )); }
+first_time() {  # $1=state file -> 0 the first time it is asked
+  [ -e "$1" ] && return 1
+  mkdir -p "${1%/*}" && touch "$1"
+}
+name_of() { jq -r '.description // empty' "${1%.jsonl}.meta.json" 2>/dev/null; }
+
+tells_user=""
 if [ -n "$agent" ]; then
-  [ "$ev" = PostToolUse ] || exit 0
-  tp="${tp%.jsonl}/subagents/agent-$agent.jsonl"
-  [ -f "$tp" ] || exit 0
-  key="$sid/$agent" sidechain=true
-  name=$(jq -r '.description // empty' "${tp%.jsonl}.meta.json" 2>/dev/null)
-  title="${name:-agent ${agent:0:8}} (in $session_title)"
+  self="$subdir/agent-$agent.jsonl" side=true key="$agent"
+  [ -f "$self" ] || exit 0
   advice="consider stopping it and sending its work to a fresh agent."
+  [ "$ev" = PostToolUse ] && tells_user=1
 else
-  [ "$ev" = Stop ] || exit 0
-  key="$sid" sidechain=false title=$session_title
+  self="$tp" side=false key=main
   advice="consider moving this work to a new session."
+  [ "$ev" = Stop ] && tells_user=1
 fi
 
-used=$(tail -n 60 "$tp" | grep '"usage"' | jq -s --argjson side "$sidechain" '
-  [.[] | select(.type == "assistant" and ((.isSidechain // false) == $side) and .message.model != "<synthetic>") | .message.usage]
-  | last // {} | (.input_tokens // 0) + (.cache_read_input_tokens // 0) + (.cache_creation_input_tokens // 0)' 2>/dev/null)
-[ "${used:-0}" -ge "$FIRST" ] || exit 0
+# The user: this session's or this agent's own context.
+sys=""
+if [ -n "$tells_user" ]; then
+  used=$(used_of "$self" "$side")
+  if [ "${used:-0}" -ge "$FIRST" ] && first_time "$statedir/$key/$(mark_of "$used")"; then
+    title=$(grep '"custom-title"' "$tp" | tail -n 1 | jq -r '.customTitle // empty' 2>/dev/null)
+    title=${title:-${sid:0:8}}
+    [ -n "$agent" ] && { name=$(name_of "$self"); title="${name:-agent ${agent:0:8}} (in $title)"; }
+    sys="Context of $title at $(( used / 1000 ))k tokens. Every call now re-reads all of it; $advice"
+    terminal-notifier -title "Context $(( used / 1000 ))k" -subtitle "$title" -message "$advice" \
+      -group "context-notice-$sid-$key" -activate com.mitchellh.ghostty >/dev/null 2>&1
+  fi
+fi
 
-mark=$(( FIRST + (used - FIRST) / STEP * STEP ))
-state="$HOME/.claude/state/context-notice/$key"
-mkdir -p "$state"
-[ -e "$state/$mark" ] && exit 0
-touch "$state/$mark"
+# The owner: every live agent this caller dispatched.
+ctx=""
+if [ "$ev" = PostToolUse ] && [ -d "$subdir" ]; then
+  # Live agents whose transcript is past 1MB: an agent's transcript holds its
+  # tool results, so one below that is far from 500k tokens (none under 3MB
+  # had reached it). Their dispatching Agent calls are matched in one pass
+  # over the caller's transcript.
+  live=$(find "$subdir" -name 'agent-*.jsonl' -mmin "-$OWNER_WINDOW_MIN" -size +1000k 2>/dev/null)
+  [ -n "$live" ] || live_ids=""
+  [ -n "$live" ] && live_ids=$(printf '%s\n' "$live" | sed 's/\.jsonl$/.meta.json/' | tr '\n' '\0' \
+    | xargs -0 jq -r 'select(.toolUseId) | [.toolUseId, (input_filename | sub("\\.meta\\.json$"; ".jsonl"))] | @tsv' 2>/dev/null)
+  owned=$([ -n "${live_ids:-}" ] && printf '%s\n' "$live_ids" | cut -f1 | sed 's/.*/"id":"&"/' | grep -oF -f - "$self" | cut -d'"' -f4 | sort -u)
+  while IFS= read -r tid; do
+    [ -n "$tid" ] || continue
+    child=$(printf '%s\n' "$live_ids" | grep -F "$tid" | cut -f2)
+    cused=$(used_of "$child" true)
+    [ "${cused:-0}" -ge "$FIRST" ] || continue
+    cid=${child##*/agent-}; cid=${cid%.jsonl}
+    first_time "$statedir/$cid/owner-$(mark_of "$cused")" || continue
+    cname=$(name_of "$child")
+    ctx+="Your agent \"${cname:-$cid}\" is at $(( cused / 1000 ))k tokens of context, and every call it makes re-reads all of it (the window ends near 975k). Whether to stop it and dispatch a fresh agent with its state in hand is your call. "
+  done <<<"$owned"
+fi
 
-msg="Context of $title at $(( used / 1000 ))k tokens. Every call now re-reads all of it; $advice"
-terminal-notifier -title "Context $(( used / 1000 ))k" -subtitle "$title" -message "$advice" \
-  -group "context-notice-$key" -activate com.mitchellh.ghostty >/dev/null 2>&1
-jq -cn --arg m "$msg" '{systemMessage: $m}'
+[ -n "$sys$ctx" ] || exit 0
+jq -cn --arg s "$sys" --arg c "$ctx" --arg e "$ev" '
+  (if $s != "" then {systemMessage: $s} else {} end)
+  + (if $c != "" then {hookSpecificOutput: {hookEventName: $e, additionalContext: $c}} else {} end)'
