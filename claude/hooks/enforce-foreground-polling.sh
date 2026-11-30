@@ -12,8 +12,8 @@
 #       Off-thread, the completion notification wakes the caller with the
 #       command's output and exit code, so the wait and the check it guards run
 #       as one backgrounded command and the caller ends its turn. A subagent's
-#       wait is the exception: it stays in the foreground at the maximum
-#       timeout (see foreground_wait below). That wake is
+#       wait is the exception: it stays in the foreground, inside the same
+#       deadline (see background_wait below). That wake is
 #       the one the main thread and a subagent both have, so each wait gets a
 #       deadline (below) that guarantees the wake
 #       (~/dotfiles/docs/claude/subagent-harness.md); `Monitor` arrives only as
@@ -78,6 +78,15 @@ if [ "$jobs_n" -gt 0 ] && ! printf '%s' "$cmd_unq" | grep -qE '\bwait\b' \
   deny "Nothing in this command ran — re-run the whole command, every part before and after the job (a heredoc that writes a file included), not only the \`&\` part. A job detached with \`&\` (or \`( … &)\`, \`nohup … &\`) belongs to the shell, not the harness, so its end wakes no one and its report never comes. Re-run it with \`run_in_background: true\` on the Bash call and no \`&\`, then end your turn; the completion notification wakes you with its output."
 fi
 
+# `pgrep -f <pattern>` reads every process's whole command line, the shell
+# running this very command included, and that line holds the pattern, so the
+# check always finds a match: `until ! pgrep -f pull1.sh` never ends, and a
+# count is one too high. A character class (`[p]ull1.sh`) still matches the
+# target while the shell's own text, which holds the brackets, no longer does.
+if printf '%s' "$cmd" | perl -ne 'if (/\bpgrep\b[^|;&\n]*?\s-[a-zA-Z]*f[a-zA-Z]*\s+(?:"([^"]*)"|\x27([^\x27]*)\x27|(\S+))/) { my $p = $1 // $2 // $3; exit($p =~ /\[/ ? 1 : 0) } exit 1'; then
+  deny "Nothing ran. \`pgrep -f <pattern>\` matches the shell running this command, whose command line contains the pattern, so a wait on it never ends and a count is one too high. Put one character of the pattern in a class — \`pgrep -f '[p]ull1.sh'\` — or wait on the process id you started (\`wait\`, \`kill -0 <pid>\`)."
+fi
+
 # A backgrounded command has no Bash timeout, and the caller ends its turn on it,
 # so a wait whose check never passes (a log grep defeated by ANSI colour codes, a
 # branch that is never pushed) parks the caller with nothing left to wake it.
@@ -89,36 +98,34 @@ wait_deadline=$(printf '%s' "$HOOK_INPUT" | jq -r '(.tool_input.timeout // empty
 [ -n "$wait_deadline" ] || wait_deadline=$WAIT_DEADLINE_DEFAULT
 WAIT_CONTEXT="Moved to the background by enforce-foreground-polling.sh: a foreground wait holds the session for its whole length. End your turn now; the completion notification wakes you with this command's output and exit code. A wait carries its own check (\`until <check>; do sleep 10; done; <report>\`), so the wake brings the answer. It now ends at a ${wait_deadline}s deadline (your \`timeout\`, else ${WAIT_DEADLINE_DEFAULT}s), killed with exit 143 and a \`deadline:\` line, if its check never passes: re-check then, and fix a check that cannot pass — probe a server's port or URL, never grep its log, whose colour codes split the words."
 
-background_wait() {  # $1=reason -> background with a deadline wrapped around the command, exit 0
-  [ -n "$HOOK_AGENT_ID" ] && foreground_wait
+# A subagent's wait stays in its own turn, inside the same deadline. Ending
+# its turn on a backgrounded wait sends its dispatcher a notice, and each
+# notice is a dispatcher turn that re-reads the dispatcher's whole context
+# (~/dotfiles/docs/claude/subagent-harness.md): a 360 Implementation session
+# spent 58% of its cost on such turns, at 300k–600k tokens each, against one
+# foreground poll's re-read of the agent's own smaller context. The harness
+# still moves a foreground command to the background once it has run 180s
+# (seen on every such wait, whatever its `timeout`), and the wait then runs
+# on with no Bash timeout, so it keeps the deadline wrapper.
+HOOK_AGENT_ID=$(printf '%s' "$HOOK_INPUT" | jq -r '.agent_id // empty' 2>/dev/null)
+background_wait() {  # $1=reason -> the command inside a deadline; a subagent's stays in the foreground; exit 0
   wrapped=$(printf '( trap '"'"'kill $__s 2>/dev/null; exit 0'"'"' TERM; sleep %s & __s=$!; wait $__s; echo "deadline: this wait ran %ss and its check never passed" >&2; kill -TERM $$ ) & __wd=$!\n{ %s\n}; __rc=$?; kill $__wd 2>/dev/null; exit $__rc' \
     "$wait_deadline" "$wait_deadline" "$cmd")
+  if [ -n "$HOOK_AGENT_ID" ]; then
+    printf '%s' "$HOOK_INPUT" | jq -c --arg w "$wrapped" --argjson d "$wait_deadline" '{hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "allow",
+      permissionDecisionReason: "Subagent wait kept in the foreground, inside a deadline.",
+      updatedInput: ((.tool_input // {}) + {command: $w, timeout: 600000}),
+      additionalContext: ("Kept in the foreground by enforce-foreground-polling.sh, so your dispatcher is not woken for this wait, and wrapped in a \($d)s deadline (your `timeout`, else 3600s). The harness moves a foreground command to the background after 180s; if it does, end your turn and the completion notification wakes you. A check that never passes ends at the deadline with exit 143 and a `deadline:` line.")}}'
+    exit 0
+  fi
   printf '%s' "$HOOK_INPUT" | jq -c --arg r "$1" --arg c "$WAIT_CONTEXT" --arg w "$wrapped" '{hookSpecificOutput: {
     hookEventName: "PreToolUse",
     permissionDecision: "allow",
     permissionDecisionReason: $r,
     updatedInput: ((.tool_input // {}) + {run_in_background: true, command: $w}),
     additionalContext: $c}}'
-  exit 0
-}
-
-# A subagent's wait stays in its own turn instead. Ending its turn on a
-# backgrounded wait sends its dispatcher a notice, and each notice is a
-# dispatcher turn that re-reads the dispatcher's whole context
-# (~/dotfiles/docs/claude/subagent-harness.md): a 360 Implementation session
-# spent 58% of its cost on such turns, at 300k–600k tokens each, against one
-# foreground poll's re-read of the agent's own smaller context. The wait runs
-# at the Bash maximum timeout, past which the harness backgrounds it anyway,
-# so a check that never passes still ends in a turn end and a wake.
-WAIT_FOREGROUND_TIMEOUT_MS=600000
-HOOK_AGENT_ID=$(printf '%s' "$HOOK_INPUT" | jq -r '.agent_id // empty' 2>/dev/null)
-foreground_wait() {  # -> allow in the foreground at the maximum timeout, exit 0
-  printf '%s' "$HOOK_INPUT" | jq -c --argjson t "$WAIT_FOREGROUND_TIMEOUT_MS" '{hookSpecificOutput: {
-    hookEventName: "PreToolUse",
-    permissionDecision: "allow",
-    permissionDecisionReason: "Subagent wait kept in the foreground.",
-    updatedInput: ((.tool_input // {}) + {timeout: $t}),
-    additionalContext: "Kept in the foreground by enforce-foreground-polling.sh at a 600s timeout, so your dispatcher is not woken for this wait. A wait carries its own check (`until <check>; do sleep 10; done; <report>`); if it is still running at the timeout the harness moves it to the background and you end your turn."}}'
   exit 0
 }
 
