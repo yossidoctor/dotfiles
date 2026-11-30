@@ -73,7 +73,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "jq -r '[.title // \"Claude Code\", (.cwd | split(\"/\") | last), .message] | @tsv' | { IFS=$'\\t' read -r t s m; terminal-notifier -title \"$t\" -subtitle \"$s\" -message \"$m\" -sound default -activate com.mitchellh.ghostty; } 2>/dev/null || true"
+            "command": "in=$(cat); tp=$(printf '%s' \"$in\" | jq -r '.transcript_path // empty'); m=$(printf '%s' \"$in\" | jq -r '.message // \"Claude needs you\"'); t=$(grep '\"custom-title\"' \"$tp\" 2>/dev/null | tail -n 1 | jq -r '.customTitle // empty'); [ -n \"$t\" ] || t=$(grep '\"ai-title\"' \"$tp\" 2>/dev/null | tail -n 1 | jq -r '.aiTitle // empty'); [ -n \"$t\" ] || t=$(printf '%s' \"$in\" | jq -r '.cwd // \"\" | split(\"/\") | last'); terminal-notifier -title \"$t\" -message \"$m\" -sound default -activate com.mitchellh.ghostty 2>/dev/null; true"
           }
         ]
       }
