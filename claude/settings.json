@@ -1,5 +1,7 @@
 {
   "cleanupPeriodDays": 30,
+  "syncClaudeAiSkills": false,
+  "syncClaudeAiPlugins": false,
   "env": {
     "PATH": "/Users/yossidoctor/.local/share/fnm/aliases/default/bin:/Users/yossidoctor/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
     "DISABLE_AUTOUPDATER": "1",
@@ -67,6 +69,17 @@
     "sonnet",
     "haiku"
   ],
+  "skillOverrides": {
+    "docs": "off",
+    "docx": "off",
+    "google-workspace": "off",
+    "import-memory": "off",
+    "morning": "off",
+    "pdf": "off",
+    "pptx": "off",
+    "skill-creator": "off",
+    "xlsx": "off"
+  },
   "hooks": {
     "Notification": [
       {
@@ -136,6 +149,7 @@
     "bgIsolation": "none"
   },
   "enableWorkflows": false,
+  "workflowKeywordTriggerEnabled": false,
   "statusLine": {
     "type": "command",
     "command": "bash \"$HOME\"/.claude/statusline-command.sh",
@@ -149,6 +163,10 @@
     "cc-plugin-diff@builtin": false,
     "cc-plugin-plugin-authoring@builtin": false,
     "burn-band@synced": false,
+    "cc-plugin-easel@builtin": false,
+    "cc-plugin-privacy@builtin": false,
+    "cc-plugin-promos@builtin": false,
+    "cc-plugin-telemetry@builtin": false,
     "agent-rows@dotfiles-mods": true
   },
   "extraKnownMarketplaces": {
@@ -181,8 +199,17 @@
       "effortLevel": "medium"
     }
   },
+  "promptSuggestionEnabled": false,
   "awaySummaryEnabled": false,
+  "askUserQuestionTimeout": "never",
   "dialogExpiry": "10m",
+  "pluginConfigs": {
+    "ponytail@ponytail": {
+      "options": {
+        "ledger": true
+      }
+    }
+  },
   "tui": "fullscreen",
   "voice": {
     "enabled": true,
@@ -192,8 +219,10 @@
   "autoMemoryEnabled": false,
   "skipDangerousModePermissionPrompt": true,
   "theme": "auto",
+  "editorMode": "normal",
   "preferredNotifChannel": "notifications_disabled",
   "autoCompactEnabled": false,
+  "idleCompaction": false,
   "switchModelsOnFlag": false,
   "autoContinueAtUsageLimit": false,
   "autoScrollEnabled": false,
