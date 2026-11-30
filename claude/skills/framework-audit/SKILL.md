@@ -1,6 +1,6 @@
 ---
 name: framework-audit
-description: "Audit of the Claude Code setup — hooks, skills, rules, CLAUDE.md, settings, plugins, connectors and the tooling's by-products on disk — one measuring command per kind, a threshold per line, a ranked deletion list out. Also the questions to ask before adding any of them. Run when friction is felt, or every `cleanupPeriodDays` days, since its transcript counts see no further back."
+description: "Audit of the Claude Code setup — hooks, skills, rules, CLAUDE.md, settings, plugins, connectors and the tooling's by-products on disk — one measuring command per kind, a threshold per line, a ranked deletion list out. Also the questions to ask before adding any of them. Run when friction is felt, or every `cleanupPeriodDays` days, since its transcript counts see no further back. `/framework-audit 360` audits the 360 skill against its runs instead: waste, context overhead, and every place a session departed from the skill version it ran."
 disable-model-invocation: true
 ---
 
@@ -162,3 +162,49 @@ Threshold: done when every entry carries a bucket, and every redundant / conflic
 3. Rank the findings by friction removed (a denial per call outranks a kilobyte per request), each with its command output and simplest fix.
 4. Dispatch a fresh-context verifier per group, checks 10 and 11 included, with every finding as a claim to confirm or refute by re-running its command, never by reading the first pass's output, since the first pass carries claims that do not survive (the 2026-11-07 pass had three overturned; the 2026-11-08 pass dropped ten claims, among them a `.worktrees` over-match that was the place code is written). Done when every finding is marked TRUE / PARTLY / FALSE with the command and output that decided it.
 5. Hand the user the TRUE findings and the verified part of each PARTLY, whole, each with its evidence and a one-line plain reason; a FALSE or unverified claim is listed as dropped, with what refuted it. Delete nothing before the list is approved, and then only the approved items, in the order given.
+
+## Scope: 360 runs (`/framework-audit 360`)
+
+The 360 skill is audited against what its runs did, not against its text alone: a run's waste and its departures from the skill show only in its transcripts. The skill and the agents and skills it drives change daily (`~/donofiles`, often with other sessions' uncommitted edits on disk), several runs are live at once at different phases, and a session reads each file as it sits on disk when it reads it, so every finding is judged against the text that session read, never against today's.
+
+**Out:** findings ranked by cost removed, each with its numbers, the transcript `path:line` that shows it, the skill `path:line` at the revision the session ran, and the change it supports. Nothing is edited before the user approves a change by name.
+
+1. **Runs and window.** Sessions that loaded 360 since this scope last ran (`SINCE` as in check 1, matched on `/framework-audit 360`), grouped by the ticket key in their title into runs, each split into its Planning and Implementation sessions (title suffix `- Implementation`) and their agents (`<session>/subagents/*.meta.json`: `agentType`, `description`, `model`). A run older than the latest revision of the file a finding rests on is evidence only for that revision.
+
+   ```bash
+   rg -l -uu --glob '*.jsonl' --glob '!**/subagents/**' 'Base directory for this skill: \S*/skills/360' ~/.claude/projects
+   ```
+
+2. **Revision map.** Every commit to what a 360 session reads, with its time, and what is uncommitted now; each session's revision is the last commit before each of its `Skill(360)` loads and reference reads. A session that loaded before a change runs on the old text until it reloads, so a departure from a newer line is no departure.
+
+   ```bash
+   git -C ~/donofiles log --since="$SINCE" --format='%h %aI %s' -- claude/skills/360 claude/agents claude/skills/pr-panel claude/skills/code-principles claude/skills/rca claude/skills/sandbox claude/skills/git-lifecycle claude/rules
+   git -C ~/donofiles status --short -- claude
+   git -C ~/donofiles show <rev>:<path>     # the text a session read
+   ```
+
+3. **Where the tokens went.** Per run and per role, from each transcript's `.message.usage`, deduplicated on `message.id` + `requestId` and priced at list rates: the Planning session, the Implementation session, and each agent type. Then the shapes that measured as waste before:
+   - the Implementation session's calls by what woke it: a subagent notice (the "waiting on its own background work" ones counted apart), a peer message, the user, with the context each call re-read;
+   - context peaks and full-context cache rewrites (a call writing over 100k), with what each followed: an idle gap past the cache TTL, a resume, a `prefix_mismatch`;
+   - agents per run against what the skill dispatches, agents an agent started, and each agent's model against its definition's pinned `model:`;
+   - review rounds and fix waves per PR, findings per round by cause, and each implementer's peak context against the files it edited;
+   - the testing agent's resumes, its context per resume, and each script fix or rerun with its error and cause;
+   - skills each session loaded against the ones its phase names, and background processes an agent left running after it ended.
+
+4. **Departures.** Every move the skill at the session's revision did not call for, and every move it called for that the session skipped. Before one counts, read the user's messages before it and the session's launch prompt: a move the user asked for is no finding, and one the user asked for once that a later session copied as standing is (a launch prompt carried forward verbatim). Each lands in one class:
+
+   ```
+   CLASS                THE MOVE IS                                                  THEN
+   ------------------   ----------------------------------------------------------   ---------------------------
+   skill-caused waste   what the skill says, and it measured as waste                change the skill's line
+   skill silent         a choice no line covers, and it cost                         add the line it lacked
+   skill contradicted   against a line the session had read                          why it lost: buried, outweighed
+                                                                                     by another line, or never read
+   user-directed        what the user asked for                                      none
+   ```
+
+5. **Fan-out.** One fresh agent per run group, `model: "sonnet"` and `effort: "high"`, told to start no agent of its own, to extract with `jq` / `python3 -I` summaries rather than reading transcripts whole, and to append its report to a file after each run so a stop keeps what it found; it reports numbers with `path:line`, never a verdict without one. Then a fresh verifier per group re-runs each finding's measurement, as the audit's step 4 does.
+
+6. **Hand-over.** Only verified findings go to the user: each one the verifier marked TRUE, and the verified part of each PARTLY, ranked, each with its class, the command or query that measured it and its output, the transcript `path:line`, the skill `path:line` at the revision, and the change it supports. A FALSE or unverified claim is listed as dropped, with what refuted it or what could not be measured. The user's own earlier claims are checked like any other (a "we never did that" is measured before it is agreed with).
+
+Baseline on 2026-11-29/30: implementers had the code-principles rule in 24 of 219 transcripts; subagent notices were 58% of the Implementation session's cost; one testing agent grew to 973k tokens over 63 resumes; one PR went through 9 review rounds; one fix-wave implementer edited 103 files and peaked at 976k; every RCA run dispatched 3–4 Opus agents; the audit's own three analysts started 13 nested Opus agents and spent a fifth of the 5-hour window, which is why step 5 pins Sonnet and bans nesting.
