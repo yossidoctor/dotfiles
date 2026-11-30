@@ -194,25 +194,40 @@ if [ -f "$usage_cache" ]; then
   case "${CLAUDE_CONFIG_DIR:-}" in
     "$HOME/.claude-swap-backup/sessions/"[0-9]*) b=${CLAUDE_CONFIG_DIR%/}; session_acct=${b##*/}; session_acct=${session_acct%%-*} ;;
   esac
-  cswap_rows=$(jq -r -s --argjson session "$session_acct" '
+  # The payload's rate_limits, which every API response refreshes, replace the
+  # cache's meters on the one account they belong to. The payload names no
+  # account, and the session's last response can predate a switch, so the owner
+  # is the single account whose cached 7d window resets within 60 s of the
+  # payload's; with no single match the cache stands.
+  cswap_rows=$(jq -r -s --argjson session "$session_acct" --argjson now "$now" \
+      --arg l5 "$live5" --arg l5r "$live5_reset" --arg l7 "$live7" --arg l7r "$live7_reset" '
     def num(v; d): if (v | type) == "number" then (v | floor)
                    elif (v | type) == "string" then (((v | tonumber?) // d) | floor)
                    else d end;
     def epoch(v): if (v | type) == "string" and (v | length) >= 19
                   then ((v[:19] + "Z") | fromdateiso8601? // 0) else 0 end;
+    def near(a; b): (a - b) as $d | (if $d < 0 then -$d else $d end) <= 60;
     (.[1] // {}) as $state
     | ($session // $state.activeAccountNumber // 0) as $active
     | (.[0].accounts // {}) as $acc
+    | (num($l7r; 0)) as $live7_reset
+    | (if $l5 == "" or $l7 == "" or $live7_reset == 0 then null
+       else [ $acc | to_entries[]
+              | select(near(epoch(.value.lastGood.seven_day.resets_at); $live7_reset)) | .key ]
+            | if length == 1 then .[0] else null end end) as $owner
     | ($acc | keys | map(tonumber) | sort | map(tostring))[] as $k
     | ($acc[$k] // {}) as $a
     | ($a.lastGood // {}) as $lg
     | ($lg.five_hour // {}) as $fh
     | ($lg.seven_day // {}) as $sd
+    | ($k == $owner) as $live
     | [ $k, (($a.email // "") | split("@")[0]),
         (if ($k | tonumber) == $active then "true" else "false" end),
-        (num($a.fetchedAt; 0) | tostring),
-        (num($fh.pct; -1) | tostring), (epoch($fh.resets_at) | tostring),
-        (num($sd.pct; -1) | tostring), (epoch($sd.resets_at) | tostring),
+        (if $live then $now else num($a.fetchedAt; 0) end | tostring),
+        (if $live then num($l5; -1) else num($fh.pct; -1) end | tostring),
+        (if $live then num($l5r; 0) else epoch($fh.resets_at) end | tostring),
+        (if $live then num($l7; -1) else num($sd.pct; -1) end | tostring),
+        (if $live then $live7_reset else epoch($sd.resets_at) end | tostring),
         (num($a.backoffUntil; 0) | tostring),
         (epoch($lg.rejected.resets_at // "") | tostring),
         (if $state.accounts[$k].disabled == true then "1" else "0" end) ]
@@ -223,11 +238,6 @@ if [ -f "$usage_cache" ]; then
   # \x1f, not tab: read merges runs of a whitespace IFS, so an empty field (no email) shifts the rest left.
   while IFS=$'\x1f' read -r num email is_active fetched p5 r5 p7 r7 backoff rej disabled; do
     [ -z "$num" ] && continue
-    # The active account's meters come from the payload's rate_limits, which every
-    # API response refreshes; the cswap cache can trail them by its poll interval.
-    if [ "$is_active" = true ] && [ -n "$live5" ] && [ -n "$live7" ]; then
-      p5=$live5 r5=$live5_reset p7=$live7 r7=$live7_reset fetched=$now
-    fi
     stale=$(( now - fetched > 900 ))
     [ "$stale" = 1 ] && [ "${backoff:-0}" -gt "$now" ] && stale=2
     [ "$stale" = 1 ] && any_stale=1
