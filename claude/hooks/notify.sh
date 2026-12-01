@@ -12,7 +12,8 @@
 #     message starts with ("<name> finished", "<name> needs your input: …").
 # A session's title is its custom title, else its AI title, else its folder.
 # The message is "Needs your input" for every notification that waits on the
-# user, and Claude Code's own text otherwise ("finished", "failed").
+# user, "Finished" for a turn that ended without waiting on anyone, and Claude
+# Code's own text otherwise ("finished", "failed").
 #
 # No banner when that session's last prompt is the keep-warm ping
 # (claude/cache-warm.sh): the turn it causes is no work of the user's.
@@ -58,8 +59,21 @@ fi
 [ -n "$title" ] || title=${cwd##*/}
 [ -n "$title" ] || title="Claude Code"
 # Every notification that waits on the user reads the same; the title says who.
+# idle_prompt fires a minute after any turn ends, so the turn's last sentence
+# decides, read as the agents panel reads it (~/.claude/CLAUDE.md, last rule of
+# Workspace mechanics): a question waits on the user, "I'll check back when …"
+# waits on someone else and raises nothing, anything else is finished.
 case "$type" in
-  agent_needs_input | idle_prompt | permission_prompt | elicitation_dialog) msg="Needs your input" ;;
+  agent_needs_input | permission_prompt | elicitation_dialog) msg="Needs your input" ;;
+  idle_prompt)
+    last=$([ -f "$tp" ] && tail -n 50 "$tp" | jq -rs '[.[] | select(.type == "assistant")
+      | .message.content[]? | select(.type == "text") | .text] | last // ""' 2>/dev/null \
+      | sed -e 's/[[:space:]]*$//' | awk 'NF { l = $0 } END { print l }')
+    case "$last" in
+      *"I'll check back when"*) exit 0 ;;
+      *\?) msg="Needs your input" ;;
+      *) msg="Finished" ;;
+    esac ;;
 esac
 
 terminal-notifier -title "$title" -message "$msg" -sound default -activate com.mitchellh.ghostty >/dev/null 2>&1
