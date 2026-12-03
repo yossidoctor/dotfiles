@@ -131,7 +131,7 @@ Model and effort are what the agent's last request sent, else what it was spawne
 
 ### Brew maintenance
 
-`brew/maintenance.sh` runs `update`, `upgrade --formula`, `upgrade --cask --greedy`, `missing`, `autoremove`, `cleanup --prune=all`, `doctor`, then `npm cache verify` (the npm cache nothing else trims; a dropped entry only costs a re-download), then the drift check over the union of every Brewfile in `~/.config/homebrew/Brewfile.d/` (each layer links its own there; this repo's is `00-base`): `bundle check` for declared-but-missing, a non-forcing `bundle cleanup` for installed-but-undeclared — continues on per-step failure, collects them into end summary. `brew update` itself fails → run flagged STALE (later steps hit stale tap metadata). Cask upgrades pass `--no-quit`, so a running app is left alone and serves its old binary until quit by hand.
+`brew/maintenance.sh` runs `update`, `upgrade --formula`, `upgrade --cask --greedy`, `missing`, `autoremove`, `cleanup --prune=all`, `doctor`, then `npm cache verify` (the npm cache nothing else trims; a dropped entry only costs a re-download), then the drift check over the union of every Brewfile in `~/.config/homebrew/Brewfile.d/` (each layer links its own there; this repo's is `00-base`): `bundle check` for declared-but-missing, a non-forcing `bundle cleanup` for installed-but-undeclared — continues on per-step failure, collects them into end summary. `brew update` itself fails → run flagged STALE (later steps hit stale tap metadata). Which running apps a cask upgrade leaves on their old binary, and which it restarts, is in the script header.
 
 ### uv tools
 

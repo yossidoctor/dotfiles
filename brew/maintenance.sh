@@ -11,7 +11,12 @@
 # The formula step is scoped with `--formula` — a bare `brew upgrade` takes
 # casks too, which would route them past the cask step's flags. Every cask
 # therefore upgrades under `--no-quit`: a running app is left alone, and serves
-# its old binary until quit by hand.
+# its old binary until quit by hand. The exception is an upgraded app whose
+# Info.plist marks it menu-bar or background-only (LSUIElement /
+# LSBackgroundOnly): when running, it is restarted onto the new binary, since
+# such an app holds no user work to lose, and one that holds Accessibility
+# access (BetterCmdTab, AeroSpace) stops seeing other apps' windows once its
+# files on disk no longer match the running process.
 #
 # A cask that installs through a .pkg runs `sudo` on every upgrade. With no
 # terminal on stdin and no cached sudo ticket (the daily run), those casks are
@@ -77,6 +82,34 @@ echo "  $(date)"
 echo "========================================"
 echo
 
+is_helper_app() {
+    local key
+    for key in LSUIElement LSBackgroundOnly; do
+        /usr/libexec/PlistBuddy -c "Print :$key" "$1/Contents/Info.plist" 2>/dev/null | grep -qxiE 'true|1|yes' && return
+    done
+    return 1
+}
+
+# Restarts each running menu-bar/background app installed by the given casks.
+relaunch_helpers() {
+    local name app pattern pids
+    [ $# -gt 0 ] || return 0
+    while IFS= read -r name; do
+        app="/Applications/$name"
+        [ -d "$app" ] && is_helper_app "$app" || continue
+        pattern="^$app/Contents/MacOS/"
+        pids=$(pgrep -f "$pattern") || continue
+        echo "  relaunching $name"
+        kill $pids
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+            pgrep -f "$pattern" >/dev/null || break
+            sleep 1
+        done
+        pids=$(pgrep -f "$pattern") && kill -9 $pids
+        open "$app" || WARNINGS+=("relaunch failed, start it by hand: $name")
+    done < <(brew info --cask --json=v2 "$@" | jq -r '.casks[].artifacts[] | objects | .app? // empty | .[] | if type == "object" then .target // empty else . end | split("/") | last')
+}
+
 echo "→ Updating Homebrew..."
 if ! brew update; then
     STALE=1
@@ -99,6 +132,8 @@ fi
 read -ra CASKS <<<"$(comm -23 <(list_outdated --cask | sort) <(sort <<<"$DEFERRED") | paste -sd' ' -)"
 if [ ${#CASKS[@]} -gt 0 ]; then
     upgrade --cask --greedy --no-quit "${CASKS[@]}"
+    read -ra UPGRADED_CASKS <<<"$(comm -23 <(printf '%s\n' "${CASKS[@]}" | sort) <(list_outdated --cask | sort) | paste -sd' ' -)"
+    relaunch_helpers "${UPGRADED_CASKS[@]}"
 else
     echo "  (nothing to upgrade unattended)"
 fi
