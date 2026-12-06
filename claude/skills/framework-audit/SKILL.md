@@ -70,29 +70,23 @@ Only a registered hook is run: the hooks directory also holds a sourced library 
 **3. Skill invocations, over the transcript retention window** (`cleanupPeriodDays`). A skill nobody has called costs its description on every request.
 
 ```bash
-D=$(mktemp -d)
-grep -rhoE '"id":"toolu_[A-Za-z0-9]+","name":"Skill","input":\{"skill":"[^"]+"' ~/.claude/projects | sort -u | sed -E 's/.*"skill":"//; s/"$//' | sort | uniq -c > "$D/calls"
-grep -roE --exclude-dir=subagents '"(text|content)":"<command-message>[^<]+</command-message>' ~/.claude/projects | sed -E 's/^([^:]+):.*<command-message>([^<]+)<.*/\2 \1/' | sort -u | cut -d' ' -f1 | sort | uniq -c > "$D/typed"
-for s in $(ls ~/.claude/skills; ls <project>/.claude/skills); do printf '%-28s %s %s\n' "$s" "$(awk -v s="$s" '$2==s{n=$1} END{print n+0}' "$D/calls")" "$(awk -v s="$s" '$2==s{n=$1} END{print n+0}' "$D/typed")"; done | sort -k2 -n
+bash ~/.claude/skills/framework-audit/audit.sh skill-calls <project>
 ```
 
-The two numbers are model calls (unique tool-call ids, since a resumed session repeats its calls in a new file) and sessions where the user typed the command (`--exclude-dir=subagents` leaves out the copies an agent definition's `skills:` field preloads into its subagents). Each grep reads the transcripts once and counts every skill from that pass, since one pass over 2 GB takes about 20 seconds. Both patterns anchor on unescaped JSON quotes, which only a real call has: a transcript that quotes a skill name (a `cat` of a skill, an audit session) holds it escaped. Threshold: zero on both and no citation from another skill, a `references/` file or a hook → `disable-model-invocation: true`, or delete. A plugin skill is counted the same way with `<plugin>:<name>` as `$s`, and a plugin whose own hook reads a skill's file is using that skill; baseline on 2026-11-08: 16 of 27 in one plugin never called, 13 of them already hidden.
+The two numbers are model calls and sessions where the user typed the command; `audit.sh`'s header says how each is counted. Every awk program this skill runs lives in `audit.sh`, because the harness replaces a dollar sign followed by a digit in a skill's body with the arguments the skill was invoked with, which breaks awk's field references. Threshold: zero on both and no citation from another skill, a `references/` file or a hook → `disable-model-invocation: true`, or delete. A plugin skill is counted the same way, its `<plugin>:<name>` passed after `<project>`, and a plugin whose own hook reads a skill's file is using that skill; baseline on 2026-11-08: 16 of 27 in one plugin never called, 13 of them already hidden.
 
 **4. Trigger collisions.** Two descriptions claiming one phrase means routing by chance.
 
 ```bash
-D=$(mktemp -d)
-skill_files() { ls ~/.claude/skills/*/SKILL.md <project>/.claude/skills/*/SKILL.md; jq -r '.plugins[][0].installPath' ~/.claude/plugins/installed_plugins.json | while read -r p; do jq -r --arg p "$p" '.skills // empty | .[] | "\($p)/\(.)/SKILL.md"' "$p/.claude-plugin/plugin.json" | grep . || ls "$p"/skills/*/SKILL.md; done; }
-skill_files | xargs awk 'FNR==1{if(d)print "";d=0} /^description:/{d=1;printf "%s\t",FILENAME} d&&!/^(description:|[ \t])/{print "";d=0} d{printf "%s ",$0} END{if(d)print ""}' > "$D/desc"
-for w in review debug 'pr body' 'port.forward' deploy; do printf '%s: %s\n' "$w" "$(grep -icE -- "$w" "$D/desc")"; grep -iE -- "$w" "$D/desc" | cut -f1 | sed 's/^/  /'; done
+bash ~/.claude/skills/framework-audit/audit.sh collisions <project> review debug 'pr body' 'port.forward' deploy
 ```
 
-`skill_files` lists the skills that load: a plugin's are the ones its manifest names, or its `skills/` folder when the manifest names none. Threshold: a word two descriptions claim where neither hands it to the other by name (`Not: … (other-skill)`).
+Threshold: a word two descriptions claim where neither hands it to the other by name (`Not: … (other-skill)`).
 
 **5. Settings against their defaults.** Every key is read against its section of the settings reference; a key equal to its default is deleted, and so is one the section says has no effect beside another value these settings hold (telemetry off, a model that ignores the key). The page is the only source, and the command prints the key's whole section, since the `Default` line sits up to 16 lines under the heading:
 
 ```bash
-curl -s https://code.claude.com/docs/en/settings-reference.md | awk -v k='<key>' 'index($0, "### `" k "`") == 1 {p=1; print; next} p && /^#{2,3} / {exit} p'
+bash ~/.claude/skills/framework-audit/audit.sh setting '<key>'
 ```
 
 **6. Standing text per request.** Bytes, and bold sentences outside tables, of what loads every time; a span that ends a sentence or runs three words is a rule lead, a bolded term or label is not.
@@ -107,7 +101,7 @@ Threshold: the docs' 200 lines per file; bold on one line per file, the number `
 **7. Rule file globs.** Each `paths:` entry is read and matched against the files it should not catch.
 
 ```bash
-awk 'FNR==1{p=0} /^paths:/{p=1} p&&/^---/{p=0} p{print FILENAME": "$0}' ~/.claude/rules/*.md <project>/.claude/rules/*.md
+bash ~/.claude/skills/framework-audit/audit.sh rule-paths <project>
 ```
 
 **8. Connectors.** One line per server, then real calls per server over the transcript window. A "Connected" server loads every tool it has into each session, called or not, and a "Needs authentication" one still loads its sign-in tools; a "Disabled" one loads nothing. Threshold: a loaded server at zero calls is switched off for the project in `/mcp`, or disconnected.
@@ -121,7 +115,7 @@ grep -rhoE '"type":"tool_use","id":"toolu_[A-Za-z0-9]+","name":"mcp__[A-Za-z0-9_
 
 ```bash
 du -sh ~/.claude/projects ~/.claude/file-history <project>/.refs <project>/.claude/sandboxes 2>/dev/null
-for r in <project>/*/; do git -C "$r" worktree list 2>/dev/null | tail -n +2; done | awk '{print ($1 ~ /\/\.worktrees\//) ? "sandbox" : ($1 ~ /\/\.refs\//) ? "ref tree" : "other: " $1}' | sort | uniq -c
+bash ~/.claude/skills/framework-audit/audit.sh worktrees <project>
 ```
 
 Threshold: a sweep or prune command that exists but is scheduled nowhere is the finding, not the gigabytes. Baseline: 14 GB of ref trees whose `sweep` had never run.
@@ -149,7 +143,7 @@ The changelog carries no dates; the npm registry does, so the window is cut by p
 claude --version
 curl -s https://registry.npmjs.org/@anthropic-ai/claude-code | jq -r --arg since "${SINCE:-$(date -v-30d +%Y-%m-%d)}" '.time | to_entries[] | select(.key|test("^[0-9]")) | select(.value >= $since) | "\(.value[:10]) \(.key)"' | sort
 OLDEST=<first version printed>
-curl -sL https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md | awk -v oldest="$OLDEST" 'BEGIN{split(oldest,o,".")} /^## /{split($2,v,"."); if (v[1]+0<o[1]+0 || (v[1]==o[1] && (v[2]+0<o[2]+0 || (v[2]==o[2] && v[3]+0<o[3]+0)))) exit} {print}'
+bash ~/.claude/skills/framework-audit/audit.sh changelog "$OLDEST"
 grep -RnF -- '<name>' ~/.claude/settings.json <project>/.claude/settings.json <project>/.claude/settings.local.json ~/.claude/hooks <project>/.claude/hooks ~/.claude/skills <project>/.claude/skills ~/.claude/rules <project>/.claude/rules <project>/.claude/agents ~/.claude/output-styles ~/.claude/statusline-command.sh ~/.claude/CLAUDE.md <project>/CLAUDE.md
 ```
 
