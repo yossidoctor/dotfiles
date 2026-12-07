@@ -1,7 +1,9 @@
 {
-  "cleanupPeriodDays": 30,
   "syncClaudeAiSkills": false,
   "syncClaudeAiPlugins": false,
+  "claudeMdExcludes": [
+    "/Users/yossidoctor/dotfiles/claude/CLAUDE.md"
+  ],
   "env": {
     "PATH": "/Users/yossidoctor/.local/share/fnm/aliases/default/bin:/Users/yossidoctor/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
     "DISABLE_AUTOUPDATER": "1",
@@ -12,14 +14,9 @@
     "CLAUDE_CODE_GLOB_NO_IGNORE": "false",
     "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1",
     "PONYTAIL_DEFAULT_MODE": "off",
-    "PONYTAIL_MAP": "0",
     "CLAUDE_CODE_SUBAGENT_MODEL": "opus"
   },
-  "attribution": {
-    "commit": "",
-    "pr": "",
-    "sessionUrl": false
-  },
+  "attribution": false,
   "permissions": {
     "deny": [
       "Bash(dd *)",
@@ -69,17 +66,6 @@
     "sonnet",
     "haiku"
   ],
-  "skillOverrides": {
-    "docs": "off",
-    "docx": "off",
-    "google-workspace": "off",
-    "import-memory": "off",
-    "morning": "off",
-    "pdf": "off",
-    "pptx": "off",
-    "skill-creator": "off",
-    "xlsx": "off"
-  },
   "hooks": {
     "Notification": [
       {
@@ -160,7 +146,6 @@
     "bgIsolation": "none"
   },
   "enableWorkflows": false,
-  "workflowKeywordTriggerEnabled": false,
   "statusLine": {
     "type": "command",
     "command": "bash \"$HOME\"/.claude/statusline-command.sh",
@@ -170,10 +155,8 @@
     "mattpocock-skills@mattpocock": true,
     "ponytail@ponytail": true,
     "cc-plugin-agents-md@builtin": false,
-    "cc-plugin-sec-default@builtin": false,
     "cc-plugin-diff@builtin": false,
     "cc-plugin-plugin-authoring@builtin": false,
-    "burn-band@synced": false,
     "cc-plugin-easel@builtin": false,
     "cc-plugin-privacy@builtin": false,
     "cc-plugin-promos@builtin": false,
@@ -202,25 +185,9 @@
   },
   "outputStyle": "Straight Answers",
   "feedbackDrafts": "off",
-  "modelSettings": {
-    "claude-fable-5-2": {
-      "effortLevel": "high"
-    },
-    "claude-opus-5-5": {
-      "effortLevel": "medium"
-    }
-  },
   "promptSuggestionEnabled": false,
   "awaySummaryEnabled": false,
-  "askUserQuestionTimeout": "never",
   "dialogExpiry": "10m",
-  "pluginConfigs": {
-    "ponytail@ponytail": {
-      "options": {
-        "ledger": true
-      }
-    }
-  },
   "tui": "fullscreen",
   "voice": {
     "enabled": true,
@@ -230,21 +197,13 @@
   "autoMemoryEnabled": false,
   "skipDangerousModePermissionPrompt": true,
   "theme": "auto",
-  "editorMode": "normal",
   "preferredNotifChannel": "notifications_disabled",
   "autoCompactEnabled": false,
-  "idleCompaction": false,
   "switchModelsOnFlag": false,
   "autoContinueAtUsageLimit": false,
   "autoScrollEnabled": false,
   "remoteControlAtStartup": true,
   "crossSessionInbound": "accept",
   "inputNeededNotifEnabled": true,
-  "agentPushNotifEnabled": true,
-  "autoMode": {
-    "allow": [
-      "$defaults",
-      "Git push from a Dono sandbox worktree (a path under ~/Dono/<repo>/.worktrees/<sandbox>/) of that worktree's own feature branch, including `git push --force-with-lease` after a rebase: the user approved every push from a sandbox. Not a push to a repo's default branch (main/master)."
-    ]
-  }
+  "agentPushNotifEnabled": true
 }
