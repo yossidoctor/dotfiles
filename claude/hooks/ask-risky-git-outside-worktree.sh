@@ -6,6 +6,10 @@
 # `ask` rule prompts even when a hook allows (permission rules match command text,
 # never cwd), so these live here instead of in the `ask` list.
 #
+# The payload opens the gate only when it holds one of those phrases as written,
+# single-spaced, which the match below requires anyway, so every other git call
+# exits before the parse.
+#
 # ponytail: "in a worktree" = `/.worktrees/` appears anywhere in the command or in
 # cwd, so a command naming a worktree path while discarding in a main checkout
 # passes unprompted. Resolve each git call's -C / cd target if that ever bites.
@@ -16,7 +20,7 @@ set -u
 
 hook_read_raw
 case "$HOOK_INPUT" in
-  *git*) ;;
+  *' reset --hard'*|*' branch -D'*|*' tag -d'*|*' checkout --'*|*' clean'*|*' stash drop'*|*' stash clear'*|*'--force-with-lease'*) ;;
   *) exit 0 ;;
 esac
 hook_parse_input

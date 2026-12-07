@@ -42,13 +42,17 @@ set -u
 . "$(dirname "${BASH_SOURCE[0]}")/hook-lib.sh"
 
 # Literals with the trailing space where a bare word is a common substring: `gh`
-# is in "light" and "through", `tail` in "detail", and the payload carries the
-# cwd, the description and the session id alongside the command. A detached job
-# is a lone `&`; `&&` is every chained command, so it is not a reason to parse.
+# is in "light" and "through", and the payload carries the cwd, the description
+# and the session id alongside the command. `tail` is in a tenth of all commands
+# and only its follow form is acted on, so it opens the gate only with the flag
+# the stream check below reads, in tail's own segment: `-f`, `-F`, a short
+# cluster holding one (`-fn`), or `--follow`. A detached job is a lone `&`; `&&`
+# is every chained command and `;&` a case fall-through, so neither is a reason
+# to parse.
 hook_read_raw
 case "$HOOK_INPUT" in
-  *sleep*|*'tail '*|*watch*|*'kubectl logs'*|*'kubectl get'*|*journalctl*|*'gh run'*|*'gh pr'*|*'docker logs'*|*'compose logs'*) ;;
-  *) re='(^|[^&>|<])&([^&>]|$)'; [[ $HOOK_INPUT =~ $re ]] || exit 0 ;;
+  *sleep*|*watch*|*'kubectl logs'*|*'kubectl get'*|*journalctl*|*'gh run'*|*'gh pr'*|*'docker logs'*|*'compose logs'*) ;;
+  *) re='(^|[^&>|<;])&([^&>]|$)|tail[^|;&]*[[:space:]](-[a-zA-Z]*[fF]|--follow)'; [[ $HOOK_INPUT =~ $re ]] || exit 0 ;;
 esac
 hook_parse_input
 cmd="$HOOK_CMD"
@@ -67,24 +71,15 @@ background() {  # $1=reason  $2=additionalContext -> allow with run_in_backgroun
   exit 0
 }
 
-# A lone `&` — not `&&`, `>&`, `&>`, `|&` — starts a job the shell owns. It is
+# A lone `&` — not `&&`, `>&`, `&>`, `|&`, `;&` — starts a job the shell owns. It is
 # reaped in the same command by a `wait`, or by a `kill` when there are at least
 # as many `$!` captures as jobs; `$!` is counted on the quote-intact form, since
 # `p="$!"` keeps it inside quotes.
-jobs_n=$(printf '%s' "$cmd_unq" | grep -oE '(^|[^&>|<])&([^&>]|$)' | wc -l)
+jobs_n=$(printf '%s' "$cmd_unq" | grep -oE '(^|[^&>|<;])&([^&>]|$)' | wc -l)
 if [ "$jobs_n" -gt 0 ] && ! printf '%s' "$cmd_unq" | grep -qE '\bwait\b' \
   && ! { printf '%s' "$cmd_unq" | grep -qE '(^|[^[:alnum:]_-])kill\b' \
     && [ "$(hook_command_joined | grep -oF '$!' | wc -l)" -ge "$jobs_n" ]; }; then
   deny "Nothing in this command ran — re-run the whole command, every part before and after the job (a heredoc that writes a file included), not only the \`&\` part. A job detached with \`&\` (or \`( … &)\`, \`nohup … &\`) belongs to the shell, not the harness, so its end wakes no one and its report never comes. Re-run it with \`run_in_background: true\` on the Bash call and no \`&\`, then end your turn; the completion notification wakes you with its output."
-fi
-
-# `pgrep -f <pattern>` reads every process's whole command line, the shell
-# running this very command included, and that line holds the pattern, so the
-# check always finds a match: `until ! pgrep -f pull1.sh` never ends, and a
-# count is one too high. A character class (`[p]ull1.sh`) still matches the
-# target while the shell's own text, which holds the brackets, no longer does.
-if printf '%s' "$cmd" | perl -ne 'if (/\bpgrep\b[^|;&\n]*?\s-[a-zA-Z]*f[a-zA-Z]*\s+(?:"([^"]*)"|\x27([^\x27]*)\x27|(\S+))/) { my $p = $1 // $2 // $3; exit($p =~ /\[/ ? 1 : 0) } exit 1'; then
-  deny "Nothing ran. \`pgrep -f <pattern>\` matches the shell running this command, whose command line contains the pattern, so a wait on it never ends and a count is one too high. Put one character of the pattern in a class — \`pgrep -f '[p]ull1.sh'\` — or wait on the process id you started (\`wait\`, \`kill -0 <pid>\`)."
 fi
 
 # A backgrounded command has no Bash timeout, and the caller ends its turn on it,
@@ -93,6 +88,12 @@ fi
 # Every wait this hook backgrounds therefore carries a deadline: the caller's own
 # `timeout` when it set one, else WAIT_DEADLINE_DEFAULT seconds. At the deadline a
 # watchdog prints why and kills the command's shell, whose exit wakes the caller.
+# The watchdog is a `/bin/sh` whose argv holds its fixed script, the deadline and
+# that shell's pid, never the command, so a `pgrep -f` in the command matches
+# nothing of the wrapper (BSD pgrep already skips its own ancestors, the shell
+# among them). It starts inside a `$( )` that hands back its pid, so it is no
+# child of the command's shell and a bare `wait` there reaps only the
+# command's own jobs.
 WAIT_DEADLINE_DEFAULT=3600
 wait_deadline=$(printf '%s' "$HOOK_INPUT" | jq -r '(.tool_input.timeout // empty) / 1000 | ceil' 2>/dev/null)
 [ -n "$wait_deadline" ] || wait_deadline=$WAIT_DEADLINE_DEFAULT
@@ -109,8 +110,8 @@ WAIT_CONTEXT="Moved to the background by enforce-foreground-polling.sh: a foregr
 # on with no Bash timeout, so it keeps the deadline wrapper.
 HOOK_AGENT_ID=$(printf '%s' "$HOOK_INPUT" | jq -r '.agent_id // empty' 2>/dev/null)
 background_wait() {  # $1=reason -> the command inside a deadline; a subagent's stays in the foreground; exit 0
-  wrapped=$(printf '( trap '"'"'kill $__s 2>/dev/null; exit 0'"'"' TERM; sleep %s & __s=$!; wait $__s; echo "deadline: this wait ran %ss and its check never passed" >&2; kill -TERM $$ ) & __wd=$!\n{ %s\n}; __rc=$?; kill $__wd 2>/dev/null; exit $__rc' \
-    "$wait_deadline" "$wait_deadline" "$cmd")
+  wrapped=$(printf '__wd=$(/bin/sh -c '"'"'trap "kill \\$! 2>/dev/null; exit 0" TERM; sleep "$1" & wait $!; echo "deadline: this wait ran $1s and its check never passed" >&2; kill -TERM "$2"'"'"' wait-deadline %s $$ >/dev/null & echo $!)\n{ %s\n}; __rc=$?; kill $__wd 2>/dev/null; exit $__rc' \
+    "$wait_deadline" "$cmd")
   if [ -n "$HOOK_AGENT_ID" ]; then
     printf '%s' "$HOOK_INPUT" | jq -c --arg w "$wrapped" --argjson d "$wait_deadline" '{hookSpecificOutput: {
       hookEventName: "PreToolUse",

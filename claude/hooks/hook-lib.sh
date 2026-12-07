@@ -21,10 +21,7 @@
 #                     A literal absent from HOOK_INPUT is absent from every field
 #                     jq would extract, so `case "$HOOK_INPUT" in *lit*)` is a sound
 #                     gate ahead of hook_parse_input.
-#   hook_parse_input  HOOK_INPUT -> the fields below via one jq pass, exiting 0
-#                     on a Monitor call: a Bash-matched hook also receives the
-#                     Monitor tool's commands (hooks.md § Match Monitor commands),
-#                     where only deny and ask apply and a rewrite is discarded.
+#   hook_parse_input  HOOK_INPUT -> the fields below via one jq pass.
 #                     HOOK_TOOL_NAME (.tool_name), HOOK_CMD (.tool_input.command),
 #                     HOOK_DESCRIPTION (.tool_input.description),
 #                     HOOK_SESSION_ID (.session_id), HOOK_CWD (.cwd),
@@ -80,7 +77,6 @@ var("HOOK_CWD"; .cwd),
   : "${HOOK_TOOL_NAME=}" "${HOOK_CMD=}" "${HOOK_DESCRIPTION=}"
   : "${HOOK_SESSION_ID=}" "${HOOK_CWD=}"
   : "${HOOK_RUN_IN_BACKGROUND=false}"
-  if [ "$HOOK_TOOL_NAME" = Monitor ]; then exit 0; fi
 }
 
 hook_strip_heredocs() {
