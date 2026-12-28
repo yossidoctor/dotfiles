@@ -54,6 +54,10 @@ case "$HOOK_INPUT" in
   *sleep*|*watch*|*'kubectl logs'*|*'kubectl get'*|*journalctl*|*'gh run'*|*'gh pr'*|*'docker logs'*|*'compose logs'*) ;;
   *) re='(^|[^&>|<;])&([^&>]|$)|tail[^|;&]*[[:space:]](-[a-zA-Z]*[fF]|--follow)'; [[ $HOOK_INPUT =~ $re ]] || exit 0 ;;
 esac
+# Only a Bash call is judged. Monitor reaches this hook under the Bash matcher
+# too, but keeps its own expiry whatever the rewrite says, so a deadline
+# promised for it would be false.
+[ "$(printf '%s' "$HOOK_INPUT" | jq -r '.tool_name // empty')" = "Bash" ] || exit 0
 hook_parse_input
 cmd="$HOOK_CMD"
 [ -z "$cmd" ] && exit 0
