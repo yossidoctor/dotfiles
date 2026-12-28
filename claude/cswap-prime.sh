@@ -25,7 +25,10 @@
 # primed at once. The 5h reset is the account's fiveHour.resetsAt. An account
 # at 100% of sevenDay with extra usage on (a usage.spend block) is skipped
 # until its 7d reset: past the cap its prompts bill that balance and open no
-# window, while one without extra usage is still served on the plan.
+# window, while one without extra usage is still served on the plan. An
+# account cswap marks usageStatus relogin_required is skipped and fails the
+# run by name: its stored login no longer refreshes, so no retry can send its
+# prompt, and only `cswap login <n>` brings it back.
 #
 # With the lid closed the Mac runs this in wakes of 10–60 s and sleeps between
 # them whatever caffeinate asserts, so a run can freeze mid-request and resume
@@ -37,7 +40,7 @@
 #
 # Every run appends one line per account to the log, with the prompts' own
 # output, and ends in one terminal-notifier banner that opens the log on
-# click: ✅ primed, ⏭ still live, ❌ failed after every attempt. A primed
+# click: ✅ primed, ⏭ still live, ❌ failed after every attempt or login expired. A primed
 # window's reset reads "~" because cswap serves usage from a cache that
 # refreshes minutes later; `cswap list` then shows the real one.
 set -u
@@ -83,16 +86,23 @@ plan=$(cswap list --json | jq -r '
         | if . == "" then 0
           else (try (sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601) catch 0)
           end),
-       (if (.usage.sevenDay.pct // 0) >= 100 and .usage.spend then .usage.sevenDay.clock // "?" else "" end)]
-    | @tsv')
+       (if (.usage.sevenDay.pct // 0) >= 100 and .usage.spend then .usage.sevenDay.clock // "?" else "" end),
+       (if .usageStatus == "relogin_required" then "relogin" else "" end)]
+    | map(tostring) | join("|")')
 if [ -z "$plan" ]; then
     note "no accounts from cswap list --json"
     report "❌ cswap list returned no accounts"
     exit 1
 fi
 
-primed="" live="" billed="" failed=""
-while IFS=$'\t' read -r account reset_at week_reset; do
+primed="" live="" billed="" failed="" relogin=""
+# `|`, not a tab: read merges adjacent whitespace delimiters, so an empty field would shift the rest left.
+while IFS='|' read -r account reset_at week_reset login_state; do
+    if [ -n "$login_state" ]; then
+        note "account $account: skipped, login expired — run: cswap login $account"
+        relogin="$relogin $account"
+        continue
+    fi
     if [ -n "$week_reset" ]; then
         note "account $account: skipped, 7d used up and extra usage on until $week_reset"
         billed="$billed $account (until $week_reset)"
@@ -119,16 +129,17 @@ while IFS=$'\t' read -r account reset_at week_reset; do
 done <<<"$plan"
 
 message=""
+[ -n "$relogin" ] && message="$message · login expired:$relogin (cswap login <n>)"
 [ -n "$failed" ] && message="$message · failed:$failed"
 [ -n "$primed" ] && message="$message · primed:$primed, resets ~$(date -v+5H +%H:%M)"
 [ -n "$live" ] && message="$message · live:$live"
 [ -n "$billed" ] && message="$message · extra usage:$billed"
 message=${message# · }
-if [ -n "$failed" ]; then
+if [ -n "$failed$relogin" ]; then
     report "❌ $message"
 elif [ -n "$primed" ]; then
     report "✅ $message"
 else
     report "⏭ $message"
 fi
-[ -z "$failed" ]
+[ -z "$failed$relogin" ]
