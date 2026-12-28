@@ -16,7 +16,7 @@ SoT for its own mechanics, and the Hammerspoon section's comment for its.
 
 ## The bug
 
-On macOS 26.x and 27.0, AeroSpace (0.21.2-Beta through 0.21.3-Beta) leaves
+On macOS 26.x and 27.x, AeroSpace (0.21.2-Beta through 0.23.0-Beta) leaves
 the gap of a closed window empty until something forces a refresh. #1615 is
 open with no maintainer response and no fix in any release note;
 `aerospace subscribe` (0.21.0+) has no window-closed event. Everything here

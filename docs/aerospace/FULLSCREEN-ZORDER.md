@@ -11,7 +11,7 @@ on a fullscreen window. The raise is `aerospaceRaiseFullscreen` in
 run from Hammerspoon's `windowFocused` event and, since the toggle moves no
 focus, from the Hyper+f binding in `aerospace.toml` through `hs -c`.
 
-## Root cause, verified against AeroSpace source (0.21.3-Beta era, main)
+## Root cause, verified against AeroSpace source (0.21.3-Beta and 0.23.0-Beta)
 
 - `Window.layoutFullscreen` (`Sources/AppBundle/layout/layoutRecursive.swift`)
   does exactly one thing: `setAxFrame(monitorRect, size)`. Frames only.
@@ -36,7 +36,7 @@ reproduced); AXRaise from a non-active app could not beat the active app's
 z-band (macOS semantics — activation is what crosses app z-bands, which is
 why the fix activates too).
 
-## Upstream status (as of 2026-09-14: no release after 0.21.3-Beta, #1424 open)
+## Upstream status (checked 2026-12-28 against 0.23.0-Beta: #1424 open)
 
 - No z-order promise in the `fullscreen` docs; no config option for it.
 - Exit-on-focus-change to another tiling window in the same workspace is
