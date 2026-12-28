@@ -16,9 +16,13 @@
 # LSBackgroundOnly): when running, it is restarted onto the new binary, since
 # such an app holds no user work to lose, and one that holds Accessibility
 # access (BetterCmdTab, AeroSpace) stops seeing other apps' windows once its
-# files on disk no longer match the running process.
+# files on disk no longer match the running process. Casks upgrade one per
+# brew call and each helper restarts right after its own upgrade, so a later
+# cask that hangs (an installer's dialog waiting for a click) never leaves an
+# Accessibility helper running a binary that is gone from disk.
 #
-# A cask that installs through a .pkg runs `sudo` on every upgrade. With no
+# A cask that installs through a .pkg, or through an installer script brew
+# runs with sudo, runs `sudo` on every upgrade. With no
 # terminal on stdin and no cached sudo ticket (the daily run), those casks are
 # left out of the upgrade, since the password prompt can only fail there. One
 # marked auto_updates is left to its own updater; any other is named in a warning with the command to run by
@@ -35,7 +39,8 @@
 # version published mid-run lands after its upgrade step: skipped, then flagged
 # by cleanup, and missing from the Upgraded diff.
 #
-# An upgrade step's verdict is what it leaves outdated, not brew's exit code:
+# An upgrade step's verdict is what it leaves outdated of what it was asked to
+# upgrade (everything of its kind when it names nothing), not brew's exit code:
 # brew exits non-zero when a download fails once even though its retry
 # installs the package. Pinned formulae are held back by intent and don't count.
 #
@@ -61,13 +66,15 @@ list_outdated() {
 }
 
 upgrade() {
-    local kind=$1 outdated left
+    local kind=$1 outdated left targets
     shift
     brew upgrade "$kind" --yes --quiet "$@" && return
     if ! outdated=$(list_outdated "$kind"); then
         FAILURES+=("brew upgrade $kind")
         return
     fi
+    targets=$(printf '%s\n' "$@" | grep -v '^-')
+    [ -n "$targets" ] && outdated=$(comm -12 <(sort <<<"$outdated") <(sort <<<"$targets"))
     left=$(comm -23 <(sort <<<"$outdated") <({ brew list --pinned; echo "$DEFERRED"; } | sort) | paste -sd' ' -)
     if [ -n "$left" ]; then
         FAILURES+=("brew upgrade $kind: $left")
@@ -125,20 +132,21 @@ echo
 
 echo "→ Upgrading casks (--greedy)..."
 if [ ! -t 0 ] && ! sudo -n true 2>/dev/null; then
-    pkg_casks=$(brew info --cask --json=v2 --installed | jq -c '[.casks[] | select(any(.artifacts[]; has("pkg")))]')
+    pkg_casks=$(brew info --cask --json=v2 --installed | jq -c '[.casks[] | select(any(.artifacts[]; has("pkg") or any(.installer[]?; .script.sudo? == true)))]')
     DEFERRED=$(jq -r '.[].token' <<<"$pkg_casks")
     NOT_SELF_UPDATING=$(jq -r '.[] | select(.auto_updates | not) | .token' <<<"$pkg_casks")
 fi
 read -ra CASKS <<<"$(comm -23 <(list_outdated --cask | sort) <(sort <<<"$DEFERRED") | paste -sd' ' -)"
 if [ ${#CASKS[@]} -gt 0 ]; then
-    upgrade --cask --greedy --no-quit "${CASKS[@]}"
-    read -ra UPGRADED_CASKS <<<"$(comm -23 <(printf '%s\n' "${CASKS[@]}" | sort) <(list_outdated --cask | sort) | paste -sd' ' -)"
-    relaunch_helpers "${UPGRADED_CASKS[@]}"
+    for cask in "${CASKS[@]}"; do
+        upgrade --cask --greedy --no-quit "$cask"
+        list_outdated --cask | grep -qxF "$cask" || relaunch_helpers "$cask"
+    done
 else
     echo "  (nothing to upgrade unattended)"
 fi
 NEEDS_TERMINAL=$(comm -12 <(list_outdated --cask | sort) <(sort <<<"$NOT_SELF_UPDATING") | paste -sd' ' -)
-[ -n "$NEEDS_TERMINAL" ] && WARNINGS+=("pkg casks need sudo, run in a terminal: brew upgrade --cask $NEEDS_TERMINAL")
+[ -n "$NEEDS_TERMINAL" ] && WARNINGS+=("casks that install with sudo, run in a terminal:brew upgrade --cask $NEEDS_TERMINAL")
 UPGRADED=$(comm -23 <(sort <<<"$OUTDATED_BEFORE") <(list_outdated | sort) | paste -sd' ' -)
 echo
 
