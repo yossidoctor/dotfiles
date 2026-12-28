@@ -14,7 +14,8 @@
     "CLAUDE_CODE_GLOB_NO_IGNORE": "false",
     "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1",
     "PONYTAIL_DEFAULT_MODE": "off",
-    "CLAUDE_CODE_SUBAGENT_MODEL": "opus"
+    "CLAUDE_CODE_SUBAGENT_MODEL": "opus",
+    "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG": "1"
   },
   "attribution": false,
   "permissions": {
