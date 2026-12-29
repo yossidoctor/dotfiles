@@ -8,7 +8,6 @@ command -v duti >/dev/null 2>&1 || {
 }
 
 VSCODE="com.microsoft.VSCode"
-GHOSTTY="com.mitchellh.ghostty"
 IINA="com.colliderli.iina"
 
 # role defaults to editor (read+save, implies viewer) — the right role for a
@@ -48,11 +47,6 @@ done
 
 # ── VS Code: plain-text UTI (catches extensionless: Brewfile, Makefile) ──
 bind "$VSCODE" public.plain-text
-
-# ── Ghostty: terminal-launcher files (shell role = executes the item) ──
-for ext in command tool; do
-  bind "$GHOSTTY" ".$ext" shell
-done
 
 # ── IINA: video, audio ──
 # `all` claims both roles: LaunchServices resolves LSHandlerRoleAll ahead of

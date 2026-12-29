@@ -633,7 +633,18 @@ if ! $check && ! pgrep -xq Spotify; then
   done
 fi
 
-# Ghostty (cask: ghostty) — real config is ~/.config/ghostty/config, not defaults.
+# Rex (cask: rex-app) — the Settings window's store; Rex documents none of these
+# keys, and its init.lua (`rex.set`) covers only resume rules. Read live, so no
+# quit is needed. The theme is an import, applied by install.conf.yaml.
+REX=com.superlogical.rex
+# Rex › Settings › General › Client Info › "Remote Control" · default off
+# Lets `rex do` act on the app; the theme step in install.conf.yaml needs it.
+defaults write "$REX" rex.client.remoteControl -bool true
+# Rex › Settings › Terminal › Selection › "Copy on selection" · default on
+defaults write "$REX" Workspace.terminalCopyOnSelect -bool true
+# Rex › Settings › Terminal › Typography › "Terminal font"
+defaults write "$REX" Workspace.terminalFontName -string "JetBrainsMono Nerd Font Mono"
+
 # Karabiner-Elements (cask: karabiner-elements) — real config is
 # ~/.config/karabiner/karabiner.json (defaults holds only window geometry).
 

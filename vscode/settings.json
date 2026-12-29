@@ -182,7 +182,7 @@
     "terminal.integrated.mouseWheelZoom": true,                     // Ctrl+scroll zooms terminal font
     "terminal.integrated.persistentSessionReviveProcess": "never",  // don't restart shells on window reopen
     "terminal.integrated.enablePersistentSessions": false,          // don't serialize terminal state
-    "terminal.external.osxExec": "Ghostty.app",                     // ⌘⇧C ("Open in External Terminal") opens Ghostty, not Terminal.app
+    "terminal.external.osxExec": "Rex.app",                         // ⌘⇧C ("Open in External Terminal") opens Rex, not Terminal.app
 
     // Git
     "git.pruneOnFetch": true,                                       // drop local refs for deleted remote branches on fetch

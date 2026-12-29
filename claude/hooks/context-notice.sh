@@ -3,7 +3,7 @@
 # passes $FIRST tokens, and again at every further $STEP, once per mark.
 #
 #   the user    a systemMessage and a macOS banner for every session and agent
-#               (terminal-notifier; a click brings Ghostty forward)
+#               (terminal-notifier; a click brings Rex forward)
 #   the owner   an agent's dispatcher, main session or agent, gets the same
 #               fact as additionalContext on its next tool call, so the one
 #               that can stop the agent and dispatch a fresh one knows
@@ -77,7 +77,7 @@ if [ -n "$tells_user" ]; then
     [ -n "$agent" ] && { name=$(name_of "$self"); who="agent ${name:-${agent:0:8}}"; }
     sys="Context of $who in $session at $(( used / 1000 ))k tokens. Every call now re-reads all of it; $advice"
     terminal-notifier -title "$session" -subtitle "$(( used / 1000 ))k tokens · $who" -message "$advice" \
-      -group "context-notice-$sid-$key" -activate com.mitchellh.ghostty >/dev/null 2>&1
+      -group "context-notice-$sid-$key" -activate com.superlogical.rex >/dev/null 2>&1
   fi
 fi
 

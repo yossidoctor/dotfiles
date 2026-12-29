@@ -1,7 +1,7 @@
 #!/bin/bash
 # Notification hook: one macOS banner per Claude Code notification, through
-# terminal-notifier, so it stays in Notification Center (Ghostty withdraws its
-# own as soon as the tab is focused) and a click brings Ghostty forward.
+# terminal-notifier, so it stays in Notification Center and a click brings Rex
+# forward.
 #
 # The banner's title is the session the notification is about:
 #   - a session's own notification (idle_prompt, permission_prompt, …) is about
@@ -76,5 +76,5 @@ case "$type" in
     esac ;;
 esac
 
-terminal-notifier -title "$title" -message "$msg" -sound default -activate com.mitchellh.ghostty >/dev/null 2>&1
+terminal-notifier -title "$title" -message "$msg" -sound default -activate com.superlogical.rex >/dev/null 2>&1
 exit 0

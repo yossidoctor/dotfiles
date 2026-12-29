@@ -59,7 +59,6 @@
 
 - link:
     ~/.config/aerospace: aerospace
-    ~/.config/ghostty: ghostty
     ~/.config/karabiner: karabiner
     ~/.hammerspoon: hammerspoon
     ~/.config/starship.toml: starship/starship.toml
@@ -69,6 +68,9 @@
     - ['k=~/.config/git/signing/personal.pub; f=~/.config/git/allowed_signers; grep -qsF "$(cut -d" " -f2 "$k")" "$f" || printf "%s %s\n" "$(git config -f git/identity user.email)" "$(cut -d" " -f1,2 "$k")" >> "$f"', Register the personal signing key in the machine-local allowed_signers]
     - [bash mac/defaults.sh || true, Apply macOS system defaults (a TCC-refused write is reported and retried next run)]
     - [bash mac/duti.sh, Apply duti file-type bindings]
+    # Rex has no built-in Catppuccin, and keeps an import as an opaque blob in its
+    # preferences, so the app imports the file itself; a repeat reuses the entry.
+    - ['! command -v rex >/dev/null || rex --autostart=false do client.theme.import path="$PWD/rex/Catppuccin Mocha" >/dev/null || echo "Rex theme not applied: open Rex, then re-run ./install"', Import and select the Catppuccin Mocha theme in Rex]
     - [bash mac/login-items.sh || true, Register Open-at-Login items (needs System Events automation permission; retried next run if denied)]
     - [bash mac/daily-agent.sh, Install/refresh the daily-jobs LaunchAgent]
     - [bash mac/plist-restore.sh BetterDisplay pro.betterdisplay.BetterDisplay mac/plists/betterdisplay.plist, Restore BetterDisplay settings]
