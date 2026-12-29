@@ -31,11 +31,11 @@
 #
 # Skips when run_in_background=true (off-thread already).
 #
-# Claude Code refuses a standalone foreground sleep (`sleep 30` refused,
-# `sleep 12` passed) before any PreToolUse hook runs, so no hook verdict can
-# allow one. An agent polling a condition no process of its own signals (a reply
-# landing on a thread) sends the bare sleep with run_in_background=true and ends
-# its turn; the sleep's exit wakes it to check again.
+# Claude Code runs a standalone foreground sleep and moves it to the
+# background only at the call's timeout or a new message, so this hook is what
+# takes a bare `sleep 30` off-thread at once. An agent polling a condition no
+# process of its own signals (a reply landing on a thread) sends the bare sleep
+# and ends its turn; the sleep's exit wakes it to check again.
 
 set -u
 
