@@ -209,7 +209,12 @@ if [ -f "$usage_cache" ]; then
     def near(a; b): (a - b) as $d | (if $d < 0 then -$d else $d end) <= 60;
     (.[1] // {}) as $state
     | ($session // $state.activeAccountNumber // 0) as $active
-    | (.[0].accounts // {}) as $acc
+    # A cache row outlives its account, and a slot number is reused, so a row counts
+    # only while sequence.json has the same email and organization in that slot.
+    | def who: [.email, (.organizationUuid // "")];
+      ((.[0].accounts // {}) | if $state.accounts then with_entries(select(
+         .key as $k | $state.accounts[$k] as $reg | $reg != null and (.value | who) == ($reg | who)))
+       else . end) as $acc
     | (num($l7r; 0)) as $live7_reset
     | (if $l5 == "" or $l7 == "" or $live7_reset == 0 then null
        else [ $acc | to_entries[]
