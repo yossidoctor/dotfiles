@@ -203,7 +203,7 @@
   "switchModelsOnFlag": false,
   "autoContinueAtUsageLimit": false,
   "autoScrollEnabled": false,
-  "remoteControlAtStartup": true,
+  "remoteControlAtStartup": false,
   "crossSessionInbound": "accept",
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true

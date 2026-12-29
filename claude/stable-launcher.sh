@@ -24,4 +24,9 @@ if [ ! -x "$bin" ] || [ "$(cat "$dir/source" 2>/dev/null)" != "$src" ]; then
   printf '%s' "$src" > "$dir/source"
 fi
 
+# cswap-pin's proxy holds Remote Control, artifacts and Claude in Chrome on
+# one account; `--ensure` revives it after a reboot or crash (or unwires a dead
+# one) in the background, so no launch waits on it. Silent no-op unpinned.
+command -v cswap >/dev/null && { (cswap pin --ensure >/dev/null 2>&1 &); }
+
 exec "$bin" "$@"
