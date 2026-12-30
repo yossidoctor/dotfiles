@@ -1,9 +1,6 @@
 {
   "syncClaudeAiSkills": false,
   "syncClaudeAiPlugins": false,
-  "claudeMdExcludes": [
-    "/Users/yossidoctor/dotfiles/claude/CLAUDE.md"
-  ],
   "env": {
     "PATH": "/Users/yossidoctor/.local/share/fnm/aliases/default/bin:/Users/yossidoctor/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
     "DISABLE_AUTOUPDATER": "1",
@@ -17,7 +14,11 @@
     "CLAUDE_CODE_SUBAGENT_MODEL": "opus",
     "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG": "1"
   },
-  "attribution": false,
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
   "permissions": {
     "deny": [
       "Bash(dd *)",
@@ -198,6 +199,9 @@
   "timeFormat": "24-hour",
   "autoMemoryEnabled": false,
   "skipDangerousModePermissionPrompt": true,
+  "claudeMdExcludes": [
+    "/Users/yossidoctor/dotfiles/claude/CLAUDE.md"
+  ],
   "theme": "auto",
   "preferredNotifChannel": "notifications_disabled",
   "autoCompactEnabled": false,
