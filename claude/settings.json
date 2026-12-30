@@ -63,6 +63,7 @@
   },
   "model": "opus",
   "availableModels": [
+    "fable",
     "opus",
     "sonnet",
     "haiku"
@@ -206,5 +207,10 @@
   "remoteControlAtStartup": false,
   "crossSessionInbound": "accept",
   "inputNeededNotifEnabled": true,
-  "agentPushNotifEnabled": true
+  "agentPushNotifEnabled": true,
+  "modelSettings": {
+    "claude-opus-5-6": {
+      "effortLevel": "high"
+    }
+  }
 }
